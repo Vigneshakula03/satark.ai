@@ -29,7 +29,11 @@ class Settings:
     db_path: Path = Path(
         os.getenv("SATARK_AI_DB_PATH")
         or os.getenv("SCAMSATHI_DB_PATH")
-        or str(BASE_DIR / "data" / "satark_ai.db")
+        or (
+            "/tmp/satark_ai.db"
+            if os.getenv("VERCEL")
+            else str(BASE_DIR / "data" / "satark_ai.db")
+        )
     )
     max_image_bytes: int = 5 * 1024 * 1024  # 5 MB
     max_audio_bytes: int = 10 * 1024 * 1024  # 10 MB

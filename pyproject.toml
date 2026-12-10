@@ -1,0 +1,8 @@
+[project]
+name = "satark-ai"
+version = "1.0.0"
+description = "Satark AI – Your AI-Powered Digital Safety Partner"
+requires-python = ">=3.11"
+
+[tool.vercel]
+entrypoint = "backend.main:app"
