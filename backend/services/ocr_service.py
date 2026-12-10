@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import io
 import os
 import subprocess
@@ -9,6 +10,7 @@ import tempfile
 from pathlib import Path
 from typing import Tuple
 
+import httpx
 from PIL import Image, ImageOps
 
 from backend.config import settings
@@ -80,23 +82,38 @@ Write-Output $result.Text
 
 
 def _run_gemini_vision_ocr(image_bytes: bytes, fmt: str) -> str:
-    """Use Gemini multimodal capabilities for OCR if GEMINI_API_KEY is configured."""
+    """Use Gemini multimodal REST API for OCR if GEMINI_API_KEY is configured."""
     if not settings.ai_live_enabled:
         return ""
     try:
-        from google import genai
-        from google.genai import types
-
         mime = f"image/{'jpeg' if fmt.upper() == 'JPEG' else fmt.lower()}"
-        client = genai.Client(api_key=settings.gemini_api_key)
-        response = client.models.generate_content(
-            model=settings.gemini_model,
-            contents=[
-                types.Part.from_bytes(data=image_bytes, mime_type=mime),
-                "Transcribe all visible text from this screenshot verbatim, preserving order. Return plain text only, without adding commentary.",
-            ],
+        endpoint = (
+            f"https://generativelanguage.googleapis.com/v1beta/models/"
+            f"{settings.gemini_model}:generateContent?key={settings.gemini_api_key}"
         )
-        return (response.text or "").strip()
+        payload = {
+            "contents": [
+                {
+                    "role": "user",
+                    "parts": [
+                        {
+                            "inlineData": {
+                                "mimeType": mime,
+                                "data": base64.b64encode(image_bytes).decode("ascii"),
+                            }
+                        },
+                        {
+                            "text": "Transcribe all visible text from this screenshot verbatim, preserving order. Return plain text only, without adding commentary."
+                        },
+                    ],
+                }
+            ]
+        }
+        with httpx.Client(timeout=15.0) as client:
+            resp = client.post(endpoint, json=payload)
+            resp.raise_for_status()
+            data = resp.json()
+        return data["candidates"][0]["content"]["parts"][0]["text"].strip()
     except Exception:
         return ""
 

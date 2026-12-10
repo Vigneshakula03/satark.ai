@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import secrets
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -30,7 +31,7 @@ class Settings:
         os.getenv("SATARK_AI_DB_PATH")
         or os.getenv("SCAMSATHI_DB_PATH")
         or (
-            "/tmp/satark_ai.db"
+            str(Path(tempfile.gettempdir()) / "satark_ai.db")
             if os.getenv("VERCEL")
             else str(BASE_DIR / "data" / "satark_ai.db")
         )

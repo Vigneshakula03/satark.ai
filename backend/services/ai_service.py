@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from typing import Literal, Optional
 
+import httpx
 from pydantic import BaseModel, Field
 
 from backend.config import settings
@@ -496,20 +497,25 @@ async def analyze_scam_content(
     )
 
     try:
-        from google import genai
-        from google.genai import types
-
-        client = genai.Client(api_key=settings.gemini_api_key)
-        response = client.models.generate_content(
-            model=settings.gemini_model,
-            contents=user_prompt,
-            config=types.GenerateContentConfig(
-                system_instruction=system_prompt,
-                response_mime_type="application/json",
-                temperature=0.2,
-            ),
+        endpoint = (
+            f"https://generativelanguage.googleapis.com/v1beta/models/"
+            f"{settings.gemini_model}:generateContent?key={settings.gemini_api_key}"
         )
-        raw_json = (response.text or "").strip()
+        payload = {
+            "system_instruction": {"parts": [{"text": system_prompt}]},
+            "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
+            "generationConfig": {
+                "responseMimeType": "application/json",
+                "temperature": 0.2,
+            },
+        }
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            resp = await client.post(endpoint, json=payload)
+            resp.raise_for_status()
+            data = resp.json()
+        raw_json = (
+            data["candidates"][0]["content"]["parts"][0]["text"].strip()
+        )
         parsed = _GeminiScanPayload.model_validate_json(raw_json)
         insufficient_note = None
         if not parsed.evidence_sufficient:
